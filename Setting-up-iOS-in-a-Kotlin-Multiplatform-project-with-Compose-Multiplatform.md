@@ -1,10 +1,8 @@
-# iOS Setup Guide for a Kotlin Multiplatform (KMP) Project
-
 This checklist covers the end-to-end setup for running a Compose Multiplatform application on iOS, including CocoaPods, Firebase, Room KMP, and Koin.
 
-## 1. Verify the initial project setup
+# I. Verify the initial project setup
 
-Make sure build.gradle(composeApp) defines iOS targets:
+## 1. Make sure build.gradle(composeApp) defines iOS targets:
 
 ```kotlin
 kotlin {
@@ -15,7 +13,7 @@ kotlin {
 }
 ```
 
-The project should contain an `iosApp` module, typically structured like this:
+## 2. The project should contain an `iosApp` module, typically structured like this:
 
 ```text
 iosApp/
@@ -26,7 +24,7 @@ iosApp/
 │   └── Info.plist
 ```
 
-In `iosMain`, `MainViewController` looks something like this:
+## 3. In `iosMain`, `MainViewController` looks something like this:
 
 ```kotlin
 import androidx.compose.ui.window.ComposeUIViewController
@@ -36,7 +34,7 @@ fun MainViewController() = ComposeUIViewController {
 }
 ```
 
-Check in Xcode:
+## 4. Check in Xcode:
 
 ```swift
 import SwiftUI
@@ -61,8 +59,9 @@ struct ContentView: View {
 }
 ```
 
-## 2. Set up CocoaPods
+# II. CocoaPods
 
+## 1. Setup CocoaPods
 In gradle.build(composeApp) before sourceSets:
 
 ```kotlin
@@ -79,7 +78,7 @@ cocoapods {
 }
 ```
 
-## 3. Create the Podfile
+## 2. Create the Podfile
 
 In a terminal:
 
@@ -110,7 +109,7 @@ post_install do |installer|
 end
 ```
 
-## 4. Install CocoaPods dependencies
+## 3. Install CocoaPods dependencies
 
 From the `iosApp` directory:
 
@@ -126,7 +125,9 @@ iosApp.xcworkspace
 
 instead of the `.xcodeproj`.
 
-## 5. Add Firebase to iOS if the project uses Firebase
+# III. Setup Firebase
+
+## 1. Add Firebase to iOS if the project uses Firebase
 
 Add the required pods, for example:
 
