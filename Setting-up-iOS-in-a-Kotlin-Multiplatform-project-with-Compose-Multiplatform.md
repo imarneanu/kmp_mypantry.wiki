@@ -65,17 +65,20 @@ struct ContentView: View {
 In **gradle.build(composeApp)** before sourceSets:
 
 ```kotlin
-cocoapods {
-    summary = "MyPantry shared module"
-    homepage = "https://example.com"
-    version = "1.0"
-    ios.deploymentTarget = "18.2"
+    iosArm64()
+    iosSimulatorArm64()
 
-    framework {
-        baseName = "ComposeApp"
-        isStatic = true
+    cocoapods {
+        summary = "MyPantry shared module"
+        homepage = "https://example.com"
+        version = "1.0"
+        ios.deploymentTarget = "18.2"
+
+        framework {
+            baseName = "ComposeApp"
+            isStatic = true
+        }
     }
-}
 ```
 
 ## 2. Create the Podfile
@@ -149,14 +152,17 @@ iosApp/iosApp.xcworkspace/
 
 # III. Setup Firebase
 
-## 1. Add Firebase to iOS if the project uses Firebase
+## 1. Add Firebase to iOS
 
-Add the required pods, for example:
+Add the required pods in `build.gradle(:composeApp)
 
 ```ruby
-pod 'FirebaseCore'
-pod 'FirebaseAuth'
-pod 'FirebaseFirestore'
+    cocoapods {
+        ....
+        pod("FirebaseCore")
+        pod("FirebaseAuth")
+        pod("FirebaseFirestore")
+    }
 ```
 
 Then run:
@@ -165,7 +171,7 @@ Then run:
 pod install
 ```
 
-## 1. Initialize Firebase on iOS
+## 2. Initialize Firebase on iOS
 
 In Swift:
 
@@ -188,7 +194,7 @@ struct iOSApp: App {
 }
 ```
 
-## 2. Add GoogleService-Info.plist
+## 3. Add GoogleService-Info.plist
 
 Download `GoogleService-Info.plist` from Firebase Console and add it to the `iosApp` target in Xcode.
 
@@ -203,25 +209,6 @@ MyPantry
     ├── Info
     └── GoogleService-Info.plist   ← here
 ```
-
-
-
-
-## 11. Add Firebase CocoaPods to the KMP module if Kotlin code accesses Firebase directly
-
-For example:
-
-```kotlin
-cocoapods {
-    pod("FirebaseCore")
-    pod("FirebaseAuth")
-    pod("FirebaseFirestore")
-}
-```
-
-This generates the required Kotlin/Native cinterop bindings.
-
-
 
 # IV. Setup Koin
 
