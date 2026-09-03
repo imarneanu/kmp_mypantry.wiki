@@ -2,7 +2,7 @@ This checklist covers the end-to-end setup for running a Compose Multiplatform a
 
 # I. Verify the initial project setup
 
-## 1. Make sure build.gradle(composeApp) defines iOS targets:
+## 1. Make sure **build.gradle(composeApp)** defines iOS targets:
 
 ```kotlin
 kotlin {
@@ -34,7 +34,7 @@ fun MainViewController() = ComposeUIViewController {
 }
 ```
 
-## 4. Check in Xcode:
+## 4. Check in **swift**:
 
 ```swift
 import SwiftUI
@@ -62,7 +62,7 @@ struct ContentView: View {
 # II. CocoaPods
 
 ## 1. Setup CocoaPods
-In gradle.build(composeApp) before sourceSets:
+In **gradle.build(composeApp)** before sourceSets:
 
 ```kotlin
 cocoapods {
@@ -87,6 +87,8 @@ cd iosApp/
 touch Podfile
 open -e Podfile
 ```
+
+Then add this to Podfile and save:
 
 ```ruby
 platform :ios, '18.2'
@@ -125,7 +127,71 @@ iosApp.xcworkspace
 
 instead of the `.xcodeproj`.
 
-# III. Setup Firebase
+## 4. Add pods to .gitignore
+
+```ruby
+# Xcode
+DerivedData/
+*.xcuserstate
+xcuserdata/
+
+# CocoaPods generated files
+iosApp/Pods/
+
+# Kotlin/Native / CocoaPods generated framework
+composeApp/build/
+
+# Xcode generated CocoaPods workspace
+iosApp/iosApp.xcworkspace/
+
+/composeApp/composeApp.podspec
+```
+
+# III. Setup Koin
+
+## 1. Add the start koin function in **Kotlin**
+
+```kotlin
+object KoinIos {
+    fun start() {
+        startKoin {
+            modules(
+                commonModule,
+                // ...
+            )
+        }
+    }
+}
+
+fun MainViewController() = ComposeUIViewController { App() }
+```
+
+## 2. Start it from **swift**
+
+In iOSApp.swift:
+
+```swift
+import SwiftUI
+import ComposeApp
+
+@main
+struct iOSApp: App {
+    init() {
+        FirebaseApp.configure()
+        KoinIos.shared.start()
+    }
+    
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+        }
+    }
+}
+```
+
+Swift imports are per file, don't forget to add `import ComposeApp` to each file that needs access to the Kotlin framework.
+
+# IV. Setup Firebase
 
 ## 1. Add Firebase to iOS if the project uses Firebase
 
