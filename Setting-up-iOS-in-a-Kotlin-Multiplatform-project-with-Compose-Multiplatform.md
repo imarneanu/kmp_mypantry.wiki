@@ -2,7 +2,7 @@ This checklist covers the end-to-end setup for running a Compose Multiplatform a
 
 # I. Verify the initial project setup
 
-## 1. Make sure **build.gradle(composeApp)** defines iOS targets:
+## 1. Make sure build.gradle(composeApp) defines iOS targets:
 
 ```kotlin
 kotlin {
@@ -34,7 +34,7 @@ fun MainViewController() = ComposeUIViewController {
 }
 ```
 
-## 4. Check in **swift**:
+## 4. Check in swift:
 
 ```swift
 import SwiftUI
@@ -147,51 +147,7 @@ iosApp/iosApp.xcworkspace/
 /composeApp/composeApp.podspec
 ```
 
-# III. Setup Koin
-
-## 1. Add the start koin function in **Kotlin**
-
-```kotlin
-object KoinIos {
-    fun start() {
-        startKoin {
-            modules(
-                commonModule,
-                // ...
-            )
-        }
-    }
-}
-
-fun MainViewController() = ComposeUIViewController { App() }
-```
-
-## 2. Start it from **swift**
-
-In iOSApp.swift:
-
-```swift
-import SwiftUI
-import ComposeApp
-
-@main
-struct iOSApp: App {
-    init() {
-        FirebaseApp.configure()
-        KoinIos.shared.start()
-    }
-    
-    var body: some Scene {
-        WindowGroup {
-            ContentView()
-        }
-    }
-}
-```
-
-Swift imports are per file, don't forget to add `import ComposeApp` to each file that needs access to the Kotlin framework.
-
-# IV. Setup Firebase
+# III. Setup Firebase
 
 ## 1. Add Firebase to iOS if the project uses Firebase
 
@@ -209,19 +165,7 @@ Then run:
 pod install
 ```
 
-## 9. Add GoogleService-Info.plist
-
-Download `GoogleService-Info.plist` from Firebase Console and add it to the `iosApp` target in Xcode.
-
-Make sure:
-
-```text
-Target Membership → iosApp
-```
-
-is checked.
-
-## 10. Initialize Firebase on iOS
+## 1. Initialize Firebase on iOS
 
 In Swift:
 
@@ -244,6 +188,25 @@ struct iOSApp: App {
 }
 ```
 
+## 2. Add GoogleService-Info.plist
+
+Download `GoogleService-Info.plist` from Firebase Console and add it to the `iosApp` target in Xcode.
+
+Drag GoogleService-Info.plist into this group:
+
+```text
+MyPantry
+└── iosApp
+    ├── Assets
+    ├── ContentView
+    ├── iOSApp
+    ├── Info
+    └── GoogleService-Info.plist   ← here
+```
+
+
+
+
 ## 11. Add Firebase CocoaPods to the KMP module if Kotlin code accesses Firebase directly
 
 For example:
@@ -258,20 +221,91 @@ cocoapods {
 
 This generates the required Kotlin/Native cinterop bindings.
 
-## 12. Set up Room for Kotlin Multiplatform
 
-Add Room dependencies in `commonMain`:
+
+# IV. Setup Koin
+
+## 1. Load the platform Koin module
+
+`MainViewController.kt`
+```kotlin
+object KoinIos {
+    fun start() {
+        startKoin {
+            modules(
+                commonModule,
+                // ...
+            )
+        }
+    }
+}
+
+fun MainViewController() = ComposeUIViewController { App() }
+```
+
+## 2. Start it from iOS
+
+In `iOSApp.swift`:
+
+```swift
+import SwiftUI
+import FirebaseCore
+import ComposeApp
+
+@main
+struct iOSApp: App {
+    init() {
+        FirebaseApp.configure()
+        KoinIos.shared.start()
+    }
+    
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+        }
+    }
+}
+```
+
+Swift imports are per file, don't forget to add `import ComposeApp` to each file that needs access to the Kotlin framework.
+
+# V. Setup Room for Kotlin Multiplatform
+
+## 1. Remove room dependencies from `androidMain.dependencies` if they exist
+
+In `build.gradle(:composeApp)`:
 
 ```kotlin
-commonMain.dependencies {
+    implementation(libs.androidx.room.ktx)
+    implementation(libs.androidx.room.runtime)
+```
+
+## 2. Add room dependencies to `commonMain.dependencies`
+
+In `build.gradle(:composeApp)`:
+
+```kotlin
     implementation(libs.androidx.room.runtime)
     implementation(libs.sqlite.bundled)
-}
 ```
 
 The SQLite driver is important for iOS.
 
-## 13. Use a common Room database definition
+## 3. Generate KSP for iOS
+
+Add kspIos targets to `build.gradle(:composeApp)`
+
+```kotlin
+dependencies {
+    debugImplementation(compose.uiTooling)
+
+    add("kspAndroid", libs.androidx.room.compiler)
+    add("kspIosArm64", libs.androidx.room.compiler)
+    add("kspIosSimulatorArm64", libs.androidx.room.compiler)
+}
+```
+
+## 4. Use a common Room database definition
 
 Example:
 
@@ -285,83 +319,72 @@ Example:
     exportSchema = false,
 )
 @TypeConverters(LocalDateConverter::class)
+@ConstructedBy(PantryDatabaseConstructor::class)
 abstract class PantryDatabase : RoomDatabase() {
     abstract fun pantryItemDao(): PantryItemDao
     abstract fun stockEntryDao(): StockEntryDao
 }
-```
-
-## 14. Create the platform-specific Room builder for iOS
-
-In `iosMain`:
-
-```kotlin
-fun createIosDatabase(): PantryDatabase {
-    val dbFilePath = ...
-
-    return Room.databaseBuilder<PantryDatabase>(
-        name = dbFilePath,
-    )
-        .setDriver(BundledSQLiteDriver())
-        .build()
+@Suppress("NO_ACTUAL_FOR_EXPECT")
+expect object PantryDatabaseConstructor : RoomDatabaseConstructor<PantryDatabase> {
+    override fun initialize(): PantryDatabase
 }
 ```
 
-The critical part is:
+ConstructedBy is important for iOS.
 
+## 5. Create a common function in `commonMain`
+
+DatabaseFactory.kt
 ```kotlin
-.setDriver(BundledSQLiteDriver())
+fun buildDatabase(
+    builder: RoomDatabase.Builder<PantryDatabase>,
+): PantryDatabase =
+    builder
+        .setDriver(BundledSQLiteDriver())
+        .setQueryCoroutineContext(Dispatchers.Default)
+        .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
+        .build()
 ```
 
-Otherwise Room crashes with:
+## 6. Create the database in `iosMain`
 
-```text
-Cannot create a RoomDatabase without providing a SQLiteDriver via setDriver().
-```
-
-## 15. Use an iOS-safe database path
+Use an iOS-safe database path
 
 Do not rely on Android file APIs.
 
-Use Foundation APIs from `iosMain`:
-
+DatabaseFactory.ios.kt
 ```kotlin
 import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSUserDomainMask
 
-val documentDirectory =
-    NSFileManager.defaultManager
-        .URLForDirectory(
+@OptIn(ExperimentalForeignApi::class)
+fun createIosDatabase(): PantryDatabase {
+    val documentDirectory =
+        NSFileManager.defaultManager.URLForDirectory(
             directory = NSDocumentDirectory,
             inDomain = NSUserDomainMask,
             appropriateForURL = null,
             create = true,
             error = null,
         )
-        ?.path
-        ?: error("Could not find documents directory")
 
-val dbPath = "$documentDirectory/mypantry.db"
-```
+    val dbFilePath =
+        requireNotNull(documentDirectory)
+            .URLByAppendingPathComponent("pantry.db")
+            ?.path
+            ?: error("Unable to create database path")
 
-## 16. Separate common DI from platform DI
+    val builder =
+        Room.databaseBuilder<PantryDatabase>(
+            name = dbFilePath,
+        )
 
-Keep common dependencies in shared modules:
-
-```kotlin
-val databaseModule = module {
-    single {
-        get<PantryDatabase>().pantryItemDao()
-    }
-
-    single {
-        get<PantryDatabase>().stockEntryDao()
-    }
+    return buildDatabase(builder)
 }
 ```
 
-## 17. Register the iOS Room database in Koin
+## 7. Register the iOS Room database in Koin
 
 In `iosMain`:
 
@@ -373,121 +396,44 @@ val iosModule = module {
 }
 ```
 
-Without this, Koin reports:
-
-```text
-No definition found for type 'PantryDatabase'
-```
-
-## 18. Load the platform Koin module
+## 8. Add the database module to Koin
 
 A clean pattern is:
 
 ```kotlin
-fun initKoin(platformModule: Module) {
-    startKoin {
-        modules(
-            platformModule,
-            databaseModule,
-            pantryModule,
+object KoinIos {
+    fun start() {
+        startKoin {
+            modules(
+                commonModule,
+                iosModule,
+                // ...
+            )
+        }
+    }
+}
+```
+
+## 9. Register the Android Room database in Koin
+
+AndroidModule.kt
+```kotlin
+val androidModule = module {
+    single {
+        buildDatabase(
+            Room.databaseBuilder(
+                androidContext(),
+                PantryDatabase::class.java,
+                "pantry.db"
+            )
         )
     }
 }
 ```
 
-And on iOS:
+# VI. Final recommendations
 
-```kotlin
-initKoin(iosModule)
-```
-
-## 19. Make sure dependency order is complete
-
-The full dependency chain should resolve:
-
-```text
-PantryViewModel
-    ↓
-UseCases
-    ↓
-PantryRepository
-    ↓
-PantryRepositoryImpl
-    ↓
-DAOs
-    ↓
-PantryDatabase
-    ↓
-iOS Room implementation
-```
-
-## 20. Verify simulator architecture support
-
-For Apple Silicon Macs, you need:
-
-```kotlin
-iosSimulatorArm64()
-```
-
-Without it, the iOS Simulator build will not work correctly on an M-series Mac.
-
-## 21. Run the iOS build from Xcode
-
-Open:
-
-```text
-iosApp.xcworkspace
-```
-
-Then select:
-
-```text
-iosApp
-→ iPhone Simulator
-→ Run
-```
-
-## 22. Expect some harmless Firebase/CocoaPods warnings
-
-Warnings such as:
-
-```text
-SCNetworkReachabilityCreateWithName is deprecated
-```
-
-or:
-
-```text
-dummy.o has no symbols
-```
-
-are usually from Firebase, gRPC, or CocoaPods dependencies and are generally not build blockers.
-
-## 23. Distinguish warnings from real failures
-
-Always scroll to the deepest:
-
-```text
-Caused by:
-```
-
-A typical dependency failure chain may look like:
-
-```text
-PantryViewModel failed
-↓
-ObserveStockEntriesUseCase failed
-↓
-PantryRepositoryImpl failed
-↓
-StockEntryDao failed
-↓
-PantryDatabase failed
-↓
-actual root cause
-```
-
-## 24. Clean and rebuild after CocoaPods or native dependency changes
+## Clean and rebuild after CocoaPods or native dependency changes
 
 When native dependencies change, a reliable cleanup sequence is:
 
@@ -498,7 +444,7 @@ When native dependencies change, a reliable cleanup sequence is:
 and, when necessary:
 
 ```bash
-cd iosApp
+cd iosApp/
 pod install
 ```
 
