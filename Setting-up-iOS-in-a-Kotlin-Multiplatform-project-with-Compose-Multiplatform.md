@@ -12,7 +12,6 @@ kotlin {
 
     iosArm64()
     iosSimulatorArm64()
-
 }
 ```
 
@@ -85,7 +84,7 @@ cocoapods {
 In a terminal:
 
 ```bash
-cd iosApp
+cd iosApp/
 touch Podfile
 open -e Podfile
 ```
